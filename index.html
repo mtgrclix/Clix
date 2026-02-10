@@ -1,0 +1,598 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>مدير الاشتراكات</title>
+<link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+* { margin:0; padding:0; box-sizing:border-box; }
+body { background:#0f0f23; color:#e0e0e0; font-family:'Tajawal',sans-serif; min-height:100vh; }
+button { font-family:inherit; cursor:pointer; }
+input,select { font-family:inherit; }
+
+.header { background:linear-gradient(135deg,#1a1a2e,#16213e); border-bottom:1px solid rgba(255,255,255,0.06); padding:16px 24px; }
+.header h1 { font-size:20px; font-weight:800; background:linear-gradient(135deg,#3A86FF,#8338EC); -webkit-background-clip:text; -webkit-text-fill-color:transparent; }
+.header p { font-size:11px; color:#555; margin-top:2px; }
+
+.container { padding:20px 24px; max-width:1100px; margin:0 auto; }
+
+.crumb { display:flex; align-items:center; gap:8px; font-size:13px; color:#888; margin-bottom:20px; flex-wrap:wrap; }
+.crumb span { cursor:pointer; }
+.crumb .active { color:#fff; }
+.crumb .link { color:#3A86FF; }
+
+.search-box { display:flex; align-items:center; gap:10px; background:rgba(255,255,255,0.04); border:1px solid rgba(255,255,255,0.08); border-radius:11px; padding:0 14px; margin-bottom:22px; }
+.search-box input { flex:1; padding:12px 0; background:transparent; border:none; color:#fff; font-size:13px; outline:none; }
+.search-box .clear { background:none; border:none; color:#666; font-size:15px; }
+
+.search-results { margin-top:-12px; margin-bottom:16px; background:rgba(255,255,255,0.03); border:1px solid rgba(255,255,255,0.08); border-radius:12px; overflow:hidden; }
+.sr-item { padding:12px 16px; border-bottom:1px solid rgba(255,255,255,0.04); cursor:pointer; display:flex; justify-content:space-between; align-items:center; transition:background 0.15s; }
+.sr-item:hover { background:rgba(255,255,255,0.04); }
+
+.stats { display:grid; grid-template-columns:repeat(3,1fr); gap:12px; margin-bottom:24px; }
+.stat { border-radius:12px; padding:16px 14px; text-align:center; }
+.stat .icon { font-size:24px; margin-bottom:2px; }
+.stat .val { font-size:24px; font-weight:800; }
+.stat .lbl { font-size:11px; color:#888; margin-top:2px; }
+
+.section-header { display:flex; justify-content:space-between; align-items:center; margin-bottom:16px; flex-wrap:wrap; gap:10px; }
+.section-header h2 { font-size:18px; }
+
+.grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(240px,1fr)); gap:12px; }
+.card { background:rgba(255,255,255,0.025); border:1px solid rgba(255,255,255,0.06); border-radius:13px; overflow:hidden; transition:all 0.2s; cursor:pointer; }
+.card:hover { transform:translateY(-2px); }
+.card-bar { height:4px; }
+.card-body { padding:14px 16px; }
+.card h3 { font-size:15px; font-weight:700; color:#fff; margin:0 0 10px; }
+.card-meta { display:flex; gap:12px; font-size:11px; color:#888; }
+
+.list { display:flex; flex-direction:column; gap:10px; }
+.acc-card { background:rgba(255,255,255,0.025); border:1px solid rgba(255,255,255,0.06); border-radius:13px; padding:14px 18px; transition:all 0.2s; }
+.acc-card:hover { border-color:rgba(255,255,255,0.15); }
+.acc-row { display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:10px; }
+.acc-info { flex:1; cursor:pointer; }
+.acc-email { font-size:14px; font-weight:700; color:#fff; direction:ltr; text-align:right; }
+.acc-meta { display:flex; gap:12px; font-size:11px; color:#777; flex-wrap:wrap; margin-top:6px; direction:ltr; text-align:right; }
+.acc-btns { display:flex; gap:5px; align-items:center; flex-wrap:wrap; }
+
+.info-bar { background:rgba(255,255,255,0.03); border-radius:13px; padding:12px 18px; margin-bottom:16px; border:1px solid rgba(255,255,255,0.06); display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; }
+
+.cli-card { background:rgba(255,255,255,0.02); border:1px solid rgba(255,255,255,0.06); border-radius:13px; padding:12px 16px; }
+.cli-top { display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:8px; flex-wrap:wrap; gap:6px; }
+.cli-tags { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+.cli-details { display:grid; grid-template-columns:repeat(auto-fit,minmax(130px,1fr)); gap:6px; font-size:11px; color:#aaa; }
+.cli-details .lbl { color:#666; }
+
+.tag { display:inline-flex; align-items:center; gap:4px; padding:2px 9px; border-radius:20px; font-size:11px; font-weight:700; }
+.tag-green { background:rgba(6,214,160,0.15); color:#06D6A0; }
+.tag-red { background:rgba(239,71,111,0.15); color:#EF476F; }
+.tag-yellow { background:rgba(245,197,24,0.15); color:#F5C518; }
+.tag-sold { font-weight:600; }
+.tag-dot { width:5px; height:5px; border-radius:50%; display:inline-block; }
+
+.btn { padding:8px 16px; border-radius:9px; font-size:13px; font-weight:600; border:none; transition:all 0.2s; }
+.btn-primary { background:#3A86FF; color:#fff; }
+.btn-secondary { background:rgba(255,255,255,0.06); color:#ccc; border:1px solid rgba(255,255,255,0.1); }
+.btn-danger { background:rgba(239,71,111,0.15); color:#EF476F; border:1px solid rgba(239,71,111,0.2); }
+.btn:disabled { opacity:0.5; cursor:not-allowed; }
+
+.copy-btn { background:rgba(255,255,255,0.06); border:1px solid rgba(255,255,255,0.08); color:#aaa; padding:3px 9px; border-radius:6px; font-size:11px; display:inline-flex; align-items:center; gap:3px; transition:all 0.2s; }
+.copy-btn.copied { background:rgba(6,214,160,0.2); border-color:rgba(6,214,160,0.3); color:#06D6A0; }
+
+.icon-btn { background:rgba(255,255,255,0.06); border:none; color:#888; width:28px; height:28px; border-radius:6px; font-size:12px; display:inline-flex; align-items:center; justify-content:center; }
+.icon-btn-del { background:rgba(239,71,111,0.1); color:#EF476F; }
+
+.wa-btn { background:rgba(37,211,102,0.12); border:1px solid rgba(37,211,102,0.25); color:#25D366; width:32px; height:32px; border-radius:8px; display:inline-flex; align-items:center; justify-content:center; text-decoration:none; }
+
+.overlay { position:fixed; inset:0; background:rgba(0,0,0,0.6); backdrop-filter:blur(5px); display:flex; align-items:center; justify-content:center; z-index:1000; padding:16px; }
+.modal { background:#1a1a2e; border-radius:16px; width:100%; max-height:90vh; overflow:auto; border:1px solid rgba(255,255,255,0.08); box-shadow:0 25px 60px rgba(0,0,0,0.5); }
+.modal-head { padding:16px 22px; border-bottom:1px solid rgba(255,255,255,0.06); display:flex; justify-content:space-between; align-items:center; }
+.modal-head h3 { font-size:16px; color:#fff; }
+.modal-body { padding:18px 22px; }
+
+.field { margin-bottom:11px; }
+.field label { display:block; font-size:12px; color:#999; margin-bottom:4px; font-weight:500; }
+.field input, .field select { width:100%; padding:8px 12px; border-radius:8px; border:1px solid rgba(255,255,255,0.1); background:rgba(255,255,255,0.04); color:#fff; font-size:13px; outline:none; }
+.field select { background:#16162a; }
+.field-row { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+
+.colors { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:12px; }
+.color-dot { width:28px; height:28px; border-radius:6px; cursor:pointer; border:3px solid transparent; }
+.color-dot.active { border-color:#fff; }
+
+.modal-btns { display:flex; gap:8px; margin-top:16px; }
+
+.toast { position:fixed; top:20px; left:50%; transform:translateX(-50%); padding:10px 24px; border-radius:10px; font-size:14px; font-weight:600; z-index:2000; color:#fff; box-shadow:0 8px 30px rgba(0,0,0,0.3); transition:opacity 0.3s; }
+.toast-success { background:#06D6A0; }
+.toast-error { background:#EF476F; }
+
+.empty { text-align:center; padding:50px; color:#666; }
+.empty .icon { font-size:42px; margin-bottom:12px; }
+
+.hidden { display:none !important; }
+
+@media(max-width:600px) {
+  .stats { grid-template-columns:repeat(3,1fr); gap:8px; }
+  .stat { padding:12px 8px; }
+  .stat .val { font-size:20px; }
+  .grid { grid-template-columns:1fr; }
+}
+</style>
+</head>
+<body>
+
+<!-- ══════ SETUP SCREEN ══════ -->
+<div id="setupScreen">
+  <div style="display:flex;align-items:center;justify-content:center;min-height:100vh;padding:20px">
+    <div style="background:#1a1a2e;border-radius:18px;padding:32px;max-width:450px;width:100%;border:1px solid rgba(255,255,255,0.08)">
+      <h1 style="font-size:24px;text-align:center;margin-bottom:8px;background:linear-gradient(135deg,#3A86FF,#8338EC);-webkit-background-clip:text;-webkit-text-fill-color:transparent">📊 مدير الاشتراكات</h1>
+      <p style="text-align:center;color:#888;font-size:13px;margin-bottom:28px">أدخل بيانات Supabase للبدء</p>
+
+      <div class="field">
+        <label>Supabase URL</label>
+        <input id="setupUrl" placeholder="https://xxxxx.supabase.co" style="direction:ltr;text-align:left">
+      </div>
+      <div class="field">
+        <label>Supabase Anon Key</label>
+        <input id="setupKey" placeholder="eyJhbGciOi..." style="direction:ltr;text-align:left">
+      </div>
+
+      <button class="btn btn-primary" style="width:100%;margin-top:16px;padding:12px" onclick="saveSetup()">حفظ وابدأ ✅</button>
+
+      <div style="margin-top:24px;padding-top:20px;border-top:1px solid rgba(255,255,255,0.06)">
+        <p style="font-size:12px;color:#666;line-height:2">
+          <strong style="color:#aaa">كيف تحصل عليهم؟</strong><br>
+          1. ادخل <a href="https://supabase.com" target="_blank" style="color:#3A86FF">supabase.com</a> → سجّل → New Project<br>
+          2. روح SQL Editor → الصق كود الجداول → Run<br>
+          3. روح Settings → API → انسخ URL و anon key
+        </p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ══════ MAIN APP ══════ -->
+<div id="mainApp" class="hidden">
+  <div class="header">
+    <h1>📊 مدير الاشتراكات</h1>
+    <p>إدارة الحسابات والعملاء</p>
+  </div>
+  <div class="container">
+    <div class="crumb" id="crumb"></div>
+    <div id="content"></div>
+  </div>
+</div>
+
+<!-- ══════ MODAL ══════ -->
+<div class="overlay hidden" id="modalOverlay" onclick="if(event.target===this)closeModal()">
+  <div class="modal" id="modalBox" style="max-width:500px">
+    <div class="modal-head">
+      <h3 id="modalTitle"></h3>
+      <button class="icon-btn" onclick="closeModal()">✕</button>
+    </div>
+    <div class="modal-body" id="modalBody"></div>
+  </div>
+</div>
+
+<!-- ══════ TOAST ══════ -->
+<div class="toast hidden" id="toast"></div>
+
+<script>
+/* ═══ State ═══ */
+let db = null;
+let state = { view:'sections', secId:null, accId:null };
+let sections=[], accounts=[], clients=[];
+const COLORS = ["#E50914","#B20710","#6C3FC5","#1DB954","#FF9900","#00A8E1","#F5C518","#E87C03","#0077B5","#25D366","#FF006E","#3A86FF","#8338EC","#06D6A0","#EF476F"];
+const DUR = [{v:0,l:"— بدون —"},{v:1,l:"شهر"},{v:2,l:"شهرين"},{v:3,l:"3 شهور"},{v:6,l:"6 شهور"},{v:12,l:"12 شهر"}];
+
+/* ═══ Setup ═══ */
+function saveSetup() {
+  const url = document.getElementById('setupUrl').value.trim();
+  const key = document.getElementById('setupKey').value.trim();
+  if (!url || !key) return toast('أدخل الرابط والمفتاح','error');
+  localStorage.setItem('sb_url', url);
+  localStorage.setItem('sb_key', key);
+  initApp();
+}
+
+function initApp() {
+  const url = localStorage.getItem('sb_url');
+  const key = localStorage.getItem('sb_key');
+  if (!url || !key) { show('setupScreen'); hide('mainApp'); return; }
+  db = supabase.createClient(url, key);
+  hide('setupScreen'); show('mainApp');
+  loadSections();
+}
+
+/* ═══ Helpers ═══ */
+function show(id) { document.getElementById(id).classList.remove('hidden'); }
+function hide(id) { document.getElementById(id).classList.add('hidden'); }
+function $(id) { return document.getElementById(id); }
+function dLeft(d) { if(!d)return null; const e=new Date(d);e.setHours(0,0,0,0); const n=new Date();n.setHours(0,0,0,0); return Math.ceil((e-n)/864e5); }
+function addM(m) { const d=new Date();d.setMonth(d.getMonth()+m);return d.toISOString().split('T')[0]; }
+function dTag(d) { const v=dLeft(d);if(v===null)return'';const c=v<=0?'red':v<=7?'yellow':'green';return `<span class="tag tag-${c}">${v<=0?'منتهي '+Math.abs(v)+' يوم':v+' يوم'}</span>`; }
+function sTag(s) { return `<span class="tag tag-sold ${s?'tag-green':'tag-red'}"><span class="tag-dot" style="background:${s?'#06D6A0':'#EF476F'}"></span>${s?'مُباع':'غير مُباع'}</span>`; }
+function durLabel(v) { const f=DUR.find(d=>d.v===v); return f?f.l:''; }
+
+function toast(msg, type='success') {
+  const t=$('toast');
+  t.textContent=msg;
+  t.className=`toast toast-${type}`;
+  setTimeout(()=>t.classList.add('hidden'),2500);
+}
+
+function copyText(text, btn) {
+  navigator.clipboard?.writeText(text);
+  btn.classList.add('copied');
+  btn.innerHTML='✓ تم';
+  setTimeout(()=>{btn.classList.remove('copied');btn.innerHTML=btn.dataset.label;},1200);
+}
+
+/* ═══ Navigation ═══ */
+function goSections() { state={view:'sections',secId:null,accId:null}; loadSections(); }
+function goAccounts(secId) { state={view:'accounts',secId,accId:null}; loadAccounts(); }
+function goClients(accId) { state.view='clients'; state.accId=accId; loadClients(); }
+
+function renderCrumb() {
+  const sec = sections.find(s=>s.id===state.secId);
+  const acc = accounts.find(a=>a.id===state.accId);
+  let h = `<span class="${state.view==='sections'?'active':'link'}" onclick="goSections()">🏠 الأقسام</span>`;
+  if(sec) h += `<span style="color:#444">◂</span><span class="${state.view==='accounts'?'active':'link'}" onclick="goAccounts('${sec.id}')">${sec.name}</span>`;
+  if(acc) h += `<span style="color:#444">◂</span><span class="active" style="direction:ltr">${acc.email}</span>`;
+  $('crumb').innerHTML=h;
+}
+
+/* ═══ SECTIONS ═══ */
+async function loadSections() {
+  const {data}=await db.from('sections').select('*').order('created_at');
+  sections=data||[];
+
+  // Stats
+  const {count:tc}=await db.from('clients').select('*',{count:'exact',head:true});
+  const {count:sc}=await db.from('clients').select('*',{count:'exact',head:true}).eq('sold',true);
+  const today=new Date().toISOString().split('T')[0];
+  const week=new Date();week.setDate(week.getDate()+7);const ws=week.toISOString().split('T')[0];
+  const {count:ec}=await db.from('clients').select('*',{count:'exact',head:true}).gte('end_date',today).lte('end_date',ws);
+
+  renderCrumb();
+  let h = '';
+
+  // Search
+  h += `<div class="search-box">
+    <span style="font-size:16px">🔍</span>
+    <input placeholder="ابحث برقم الجوال أو الايميل أو رقم الملف..." id="searchInput" oninput="doSearch(this.value)">
+  </div>
+  <div id="searchResults"></div>`;
+
+  // Stats
+  h += `<div class="stats">
+    <div class="stat" style="background:#3A86FF10;border:1px solid #3A86FF22"><div class="icon">👥</div><div class="val" style="color:#3A86FF">${tc||0}</div><div class="lbl">إجمالي العملاء</div></div>
+    <div class="stat" style="background:#06D6A010;border:1px solid #06D6A022"><div class="icon">✅</div><div class="val" style="color:#06D6A0">${sc||0}</div><div class="lbl">تم البيع</div></div>
+    <div class="stat" style="background:#F5C51810;border:1px solid #F5C51822"><div class="icon">⚠️</div><div class="val" style="color:#F5C518">${ec||0}</div><div class="lbl">ينتهي قريباً</div></div>
+  </div>`;
+
+  h += `<div class="section-header"><h2>الأقسام</h2><button class="btn btn-primary" onclick="openAddSection()">+ قسم جديد</button></div>`;
+
+  if(sections.length===0) {
+    h += `<div class="empty"><div class="icon">📂</div><p>ابدأ بإضافة أول قسم</p></div>`;
+  } else {
+    h += `<div class="grid">`;
+    for(const s of sections) {
+      h += `<div class="card" onmouseenter="this.style.borderColor='${s.color}50'" onmouseleave="this.style.borderColor='rgba(255,255,255,0.06)'">
+        <div class="card-bar" style="background:linear-gradient(90deg,${s.color},${s.color}80)"></div>
+        <div class="card-body">
+          <div style="display:flex;justify-content:space-between;align-items:flex-start">
+            <h3 onclick="goAccounts('${s.id}')" style="flex:1;cursor:pointer">${s.name}</h3>
+            <div style="display:flex;gap:3px">
+              <button class="icon-btn" onclick="event.stopPropagation();openEditSection('${s.id}','${s.name}','${s.color}')" style="width:24px;height:24px;font-size:11px">✏️</button>
+              <button class="icon-btn icon-btn-del" onclick="event.stopPropagation();confirmDel('section','${s.id}','${s.name}')" style="width:24px;height:24px;font-size:11px">🗑</button>
+            </div>
+          </div>
+          <div class="card-meta" onclick="goAccounts('${s.id}')"><span>📧 قسم</span></div>
+        </div>
+      </div>`;
+    }
+    h += `</div>`;
+  }
+  $('content').innerHTML=h;
+}
+
+/* ═══ SEARCH ═══ */
+let searchTimeout;
+function doSearch(q) {
+  clearTimeout(searchTimeout);
+  if(!q.trim()) { $('searchResults').innerHTML=''; return; }
+  searchTimeout = setTimeout(async()=>{
+    const ql = q.trim().toLowerCase();
+    const {data:ae}=await db.from('accounts').select('*,sections(id,name,color)').ilike('email',`%${ql}%`);
+    const {data:cp}=await db.from('clients').select('*,accounts(id,email,section_id,sections(id,name,color))').or(`phone.ilike.%${ql}%,file_number.ilike.%${ql}%`);
+    const res=[], seen=new Set();
+    (ae||[]).forEach(a=>{if(!seen.has(a.id)){seen.add(a.id);res.push({si:a.sections.id,sn:a.sections.name,sc:a.sections.color,ai:a.id,em:a.email,mc:[]});}});
+    (cp||[]).forEach(c=>{if(!c.accounts)return;const a=c.accounts;const ex=res.find(r=>r.ai===a.id);if(ex){ex.mc.push(c.file_number);}else{seen.add(a.id);res.push({si:a.sections.id,sn:a.sections.name,sc:a.sections.color,ai:a.id,em:a.email,mc:[c.file_number]});}});
+
+    if(res.length===0) { $('searchResults').innerHTML=`<div class="search-results"><div style="padding:28px;text-align:center;color:#666">🔍 لا توجد نتائج</div></div>`; return; }
+    let h=`<div class="search-results"><div style="padding:10px 16px;border-bottom:1px solid rgba(255,255,255,0.06);font-size:12px;color:#888">${res.length} نتيجة</div>`;
+    res.forEach(r=>{
+      h+=`<div class="sr-item" onclick="navTo('${r.si}','${r.ai}')">
+        <div>
+          <div style="display:flex;align-items:center;gap:6px;margin-bottom:3px"><span style="width:7px;height:7px;border-radius:2px;background:${r.sc};display:inline-block"></span><span style="font-size:11px;color:#888">${r.sn}</span></div>
+          <div style="font-size:14px;color:#fff;font-weight:600;direction:ltr;text-align:right">${r.em}</div>
+          ${r.mc.length?`<div style="font-size:11px;color:#F5C518;margin-top:3px">👤 ${r.mc.map(f=>'#'+f).join('، ')}</div>`:''}
+        </div>
+        <span style="color:#3A86FF;font-size:18px">←</span>
+      </div>`;
+    });
+    h+=`</div>`;
+    $('searchResults').innerHTML=h;
+  }, 300);
+}
+
+async function navTo(si,ai) {
+  state.secId=si; state.accId=ai; state.view='clients';
+  const {data:a}=await db.from('accounts').select('*').eq('section_id',si).order('created_at');
+  accounts=a||[];
+  const {data:s}=await db.from('sections').select('*').order('created_at');
+  sections=s||[];
+  await loadClients();
+}
+
+/* ═══ ACCOUNTS ═══ */
+async function loadAccounts() {
+  const {data}=await db.from('accounts').select('*').eq('section_id',state.secId).order('created_at');
+  accounts=data||[];
+  const sec=sections.find(s=>s.id===state.secId);
+  renderCrumb();
+
+  let h=`<div class="section-header"><h2><span style="display:inline-block;width:10px;height:10px;border-radius:3px;background:${sec?.color};margin-left:8px"></span>${sec?.name||''}</h2>
+    <button class="btn btn-primary" style="background:${sec?.color}" onclick="openAddAccount()">+ حساب جديد</button></div>`;
+
+  if(accounts.length===0) {
+    h+=`<div class="empty"><div class="icon">📧</div><p>لا توجد حسابات</p></div>`;
+  } else {
+    h+=`<div class="list">`;
+    for(const a of accounts) {
+      h+=`<div class="acc-card">
+        <div class="acc-row">
+          <div class="acc-info" onclick="goClients('${a.id}')">
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px">
+              <span class="acc-email">${a.email}</span>
+              ${a.end_date?dTag(a.end_date):''}
+            </div>
+            <div class="acc-meta">
+              <span>🔑 ${a.password}</span>
+              ${a.file_code?'<span>📁 '+a.file_code+'</span>':''}
+              ${a.file_numbers?'<span>🔢 '+a.file_numbers+'</span>':''}
+              ${a.end_date?'<span>📅 '+a.end_date+'</span>':''}
+            </div>
+          </div>
+          <div class="acc-btns">
+            <button class="copy-btn" data-label="📋 الايميل" onclick="event.stopPropagation();copyText('${a.email}',this)">📋 الايميل</button>
+            <button class="copy-btn" data-label="📋 الباسوورد" onclick="event.stopPropagation();copyText('${a.password}',this)">📋 الباسوورد</button>
+            <button class="icon-btn" onclick="event.stopPropagation();openEditAccount('${a.id}')">✏️</button>
+            <button class="icon-btn icon-btn-del" onclick="event.stopPropagation();confirmDel('account','${a.id}','${a.email}')">🗑</button>
+          </div>
+        </div>
+      </div>`;
+    }
+    h+=`</div>`;
+  }
+  $('content').innerHTML=h;
+}
+
+/* ═══ CLIENTS ═══ */
+async function loadClients() {
+  const {data}=await db.from('clients').select('*').eq('account_id',state.accId).order('created_at');
+  clients=data||[];
+  const acc=accounts.find(a=>a.id===state.accId);
+  const sec=sections.find(s=>s.id===state.secId);
+  renderCrumb();
+
+  let h=`<div class="info-bar">
+    <div>
+      <div style="display:flex;align-items:center;gap:8px;margin-bottom:3px;flex-wrap:wrap">
+        <span style="font-size:13px;color:#ccc;direction:ltr">📧 ${acc?.email||''}</span>
+        ${acc?.end_date?dTag(acc.end_date):''}
+      </div>
+      <div style="font-size:12px;color:#666;direction:ltr;display:flex;gap:10px;flex-wrap:wrap">
+        <span>🔑 ${acc?.password||''}</span>
+        ${acc?.file_code?'<span>📁 '+acc.file_code+'</span>':''}
+        ${acc?.file_numbers?'<span>🔢 '+acc.file_numbers+'</span>':''}
+      </div>
+    </div>
+    <div style="display:flex;gap:5px">
+      <button class="copy-btn" data-label="📋 الايميل" onclick="copyText('${acc?.email||''}',this)">📋 الايميل</button>
+      <button class="copy-btn" data-label="📋 الباسوورد" onclick="copyText('${acc?.password||''}',this)">📋 الباسوورد</button>
+    </div>
+  </div>`;
+
+  h+=`<div class="section-header"><h2>العملاء (${clients.length})</h2>
+    <button class="btn btn-primary" style="background:${sec?.color}" onclick="openAddClient()">+ عميل جديد</button></div>`;
+
+  if(clients.length===0) {
+    h+=`<div class="empty"><div class="icon">👤</div><p>لا يوجد عملاء</p></div>`;
+  } else {
+    h+=`<div class="list">`;
+    for(const c of clients) {
+      const waUrl = c.phone ? `https://wa.me/${c.phone.replace(/[^0-9]/g,'')}?text=.` : '';
+      h+=`<div class="cli-card" style="border-right:3px solid ${c.sold?'#06D6A0':'#EF476F'}">
+        <div class="cli-top">
+          <div class="cli-tags">
+            <span style="font-size:14px;font-weight:700;color:#fff">ملف #${c.file_number}</span>
+            ${sTag(c.sold)}
+            ${c.end_date?dTag(c.end_date):''}
+          </div>
+          <div style="display:flex;gap:4px;align-items:center">
+            ${c.phone?`<a href="${waUrl}" target="_blank" class="wa-btn" onclick="event.stopPropagation()"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z"/></svg></a>`:''}
+            <button class="icon-btn" onclick="openEditClient('${c.id}')">✏️</button>
+            <button class="icon-btn icon-btn-del" onclick="confirmDel('client','${c.id}','ملف #${c.file_number}')">🗑</button>
+          </div>
+        </div>
+        <div class="cli-details">
+          ${c.duration>0?`<div><span class="lbl">المدة: </span>${durLabel(c.duration)}</div>`:''}
+          ${c.end_date?`<div><span class="lbl">ينتهي: </span>${c.end_date}</div>`:''}
+          ${c.phone?`<div><span class="lbl">الجوال: </span><span style="direction:ltr">${c.phone}</span></div>`:''}
+          ${c.file_code?`<div><span class="lbl">رمز: </span>${c.file_code}</div>`:''}
+          ${c.notes?`<div style="grid-column:1/-1"><span class="lbl">ملاحظة: </span>${c.notes}</div>`:''}
+        </div>
+      </div>`;
+    }
+    h+=`</div>`;
+  }
+  $('content').innerHTML=h;
+}
+
+/* ═══ MODALS ═══ */
+function openModal(title,body) { $('modalTitle').textContent=title; $('modalBody').innerHTML=body; show('modalOverlay'); }
+function closeModal() { hide('modalOverlay'); }
+
+function colorPicker(selected) {
+  return `<div class="field"><label>لون القسم</label><div class="colors">${COLORS.map(c=>`<div class="color-dot ${c===selected?'active':''}" style="background:${c}" onclick="document.querySelectorAll('.color-dot').forEach(d=>d.classList.remove('active'));this.classList.add('active');this.dataset.color='${c}'" data-color="${c}"></div>`).join('')}</div></div>`;
+}
+
+function durSelect(id, val) {
+  return `<select id="${id}" onchange="onDurChange('${id}')">${DUR.map(d=>`<option value="${d.v}" ${d.v===val?'selected':''}>${d.l}</option>`).join('')}</select>`;
+}
+
+function onDurChange(id) {
+  const v = parseInt(document.getElementById(id).value);
+  const dateId = id.replace('dur','date');
+  const dateEl = document.getElementById(dateId);
+  if(v>0 && dateEl) dateEl.value = addM(v);
+}
+
+/* Section modals */
+function openAddSection() {
+  openModal('إضافة قسم جديد',`
+    <div class="field"><label>اسم القسم</label><input id="mName" placeholder="مثال: نتفلكس ملف خاص"></div>
+    ${colorPicker(COLORS[0])}
+    <div class="modal-btns"><button class="btn btn-primary" onclick="doAddSection()">إضافة</button><button class="btn btn-secondary" onclick="closeModal()">إلغاء</button></div>
+  `);
+}
+async function doAddSection() {
+  const name=$('mName').value.trim(); if(!name)return;
+  const color=document.querySelector('.color-dot.active')?.dataset.color||COLORS[0];
+  const {error}=await db.from('sections').insert({name,color});
+  if(error) return toast('خطأ: '+error.message,'error');
+  closeModal(); toast('تم إضافة القسم ✅'); loadSections();
+}
+
+function openEditSection(id,name,color) {
+  openModal('تعديل القسم',`
+    <div class="field"><label>اسم القسم</label><input id="mName" value="${name}"></div>
+    ${colorPicker(color)}
+    <div class="modal-btns"><button class="btn btn-primary" onclick="doEditSection('${id}')">حفظ</button><button class="btn btn-secondary" onclick="closeModal()">إلغاء</button></div>
+  `);
+}
+async function doEditSection(id) {
+  const name=$('mName').value.trim(); if(!name)return;
+  const color=document.querySelector('.color-dot.active')?.dataset.color||COLORS[0];
+  await db.from('sections').update({name,color}).eq('id',id);
+  closeModal(); toast('تم التعديل ✅'); loadSections();
+}
+
+/* Account modals */
+function accFormHTML(a={}) {
+  return `
+    <div class="field"><label>الايميل</label><input id="mEmail" type="email" value="${a.email||''}" placeholder="example@email.com" style="direction:ltr;text-align:left"></div>
+    <div class="field"><label>كلمة المرور</label><input id="mPass" value="${a.password||''}" placeholder="كلمة المرور" style="direction:ltr;text-align:left"></div>
+    <div class="field-row">
+      <div class="field"><label>مدة الحساب</label>${durSelect('mDur',a.duration||0)}</div>
+      <div class="field"><label>تاريخ انتهاء الحساب</label><input id="mDate" type="date" value="${a.end_date||''}" style="direction:ltr"></div>
+    </div>
+    <div class="field-row">
+      <div class="field"><label>رمز الملف</label><input id="mFc" value="${a.file_code||''}" placeholder="NF-01"></div>
+      <div class="field"><label>أرقام الملفات</label><input id="mFn" value="${a.file_numbers||''}" placeholder="1,2,3,4,5"></div>
+    </div>`;
+}
+function getAccForm() {
+  return { email:$('mEmail').value.trim(), password:$('mPass').value, end_date:$('mDate').value||null, duration:parseInt($('mDur').value)||0, file_code:$('mFc').value, file_numbers:$('mFn').value };
+}
+
+function openAddAccount() {
+  openModal('إضافة حساب جديد', accFormHTML() + `<div class="modal-btns"><button class="btn btn-primary" onclick="doAddAccount()">إضافة</button><button class="btn btn-secondary" onclick="closeModal()">إلغاء</button></div>`);
+}
+async function doAddAccount() {
+  const f=getAccForm(); if(!f.email)return;
+  await db.from('accounts').insert({section_id:state.secId,...f});
+  closeModal(); toast('تم إضافة الحساب ✅'); loadAccounts();
+}
+
+function openEditAccount(id) {
+  const a=accounts.find(x=>x.id===id); if(!a)return;
+  openModal('تعديل الحساب', accFormHTML(a) + `<div class="modal-btns"><button class="btn btn-primary" onclick="doEditAccount('${id}')">حفظ</button><button class="btn btn-secondary" onclick="closeModal()">إلغاء</button></div>`);
+}
+async function doEditAccount(id) {
+  const f=getAccForm();
+  await db.from('accounts').update(f).eq('id',id);
+  closeModal(); toast('تم التعديل ✅'); loadAccounts();
+}
+
+/* Client modals */
+function cliFormHTML(c={}) {
+  return `
+    <div class="field-row">
+      <div class="field"><label>رقم الملف</label><input id="mFileNum" value="${c.file_number||''}" placeholder="001"></div>
+      <div class="field"><label>رمز الملف</label><input id="mFileCd" value="${c.file_code||''}" placeholder="NF-01"></div>
+    </div>
+    <div class="field"><label>هل تم البيع؟</label><select id="mSold"><option value="no" ${c.sold?'':'selected'}>لا</option><option value="yes" ${c.sold?'selected':''}>نعم</option></select></div>
+    <div class="field-row">
+      <div class="field"><label>مدة الاشتراك</label>${durSelect('mCliDur',c.duration||0)}</div>
+      <div class="field"><label>تاريخ الانتهاء</label><input id="mCliDate" type="date" value="${c.end_date||''}" style="direction:ltr"></div>
+    </div>
+    <div class="field"><label>رقم الجوال</label><input id="mPhone" value="${c.phone||''}" placeholder="966501234567" style="direction:ltr;text-align:left"></div>
+    <div class="field"><label>ملاحظة</label><input id="mNotes" value="${c.notes||''}" placeholder="أي ملاحظة..."></div>`;
+}
+function getCliForm() {
+  return { file_number:$('mFileNum').value.trim(), file_code:$('mFileCd').value, sold:$('mSold').value==='yes', duration:parseInt($('mCliDur').value)||0, end_date:$('mCliDate').value||null, phone:$('mPhone').value, notes:$('mNotes').value };
+}
+
+function openAddClient() {
+  openModal('إضافة عميل جديد', cliFormHTML() + `<div class="modal-btns"><button class="btn btn-primary" onclick="doAddClient()">إضافة</button><button class="btn btn-secondary" onclick="closeModal()">إلغاء</button></div>`);
+}
+async function doAddClient() {
+  const f=getCliForm(); if(!f.file_number)return;
+  await db.from('clients').insert({account_id:state.accId,...f});
+  closeModal(); toast('تم إضافة العميل ✅'); loadClients();
+}
+
+function openEditClient(id) {
+  const c=clients.find(x=>x.id===id); if(!c)return;
+  openModal('تعديل بيانات العميل', cliFormHTML(c) + `<div class="modal-btns"><button class="btn btn-primary" onclick="doEditClient('${id}')">حفظ</button><button class="btn btn-secondary" onclick="closeModal()">إلغاء</button></div>`);
+}
+async function doEditClient(id) {
+  const f=getCliForm();
+  await db.from('clients').update(f).eq('id',id);
+  closeModal(); toast('تم التعديل ✅'); loadClients();
+}
+
+/* Delete */
+function confirmDel(type,id,name) {
+  openModal('تأكيد الحذف',`
+    <p style="color:#ccc;line-height:1.8;margin-bottom:16px">هل أنت متأكد من حذف <strong style="color:#EF476F">${name}</strong>؟</p>
+    <div class="modal-btns"><button class="btn btn-danger" onclick="doDelete('${type}','${id}')">نعم، احذف</button><button class="btn btn-secondary" onclick="closeModal()">إلغاء</button></div>
+  `);
+}
+async function doDelete(type,id) {
+  const table = type==='section'?'sections':type==='account'?'accounts':'clients';
+  await db.from(table).delete().eq('id',id);
+  closeModal(); toast('تم الحذف 🗑');
+  if(type==='section') goSections();
+  else if(type==='account') loadAccounts();
+  else loadClients();
+}
+
+/* onDurChange for client form */
+function onDurChange(id) {
+  const v=parseInt(document.getElementById(id).value);
+  const dateId = id==='mDur'?'mDate':'mCliDate';
+  const el=document.getElementById(dateId);
+  if(v>0 && el) el.value=addM(v);
+}
+
+/* ═══ Init ═══ */
+initApp();
+</script>
+</body>
+</html>
